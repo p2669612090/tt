@@ -22,6 +22,7 @@ import {moveFor} from './core/model-moves.js';
 import {createFx} from './vn-fx.js';
 import {createVnCinema} from './vn-cinema.js';
 import {typedMouth} from './core/model-files.js';
+import {vnBoxBounds, vnBoxBottom, vnBoxFraction} from './core/vn-box.js';
 
 const STYLE_ID = 'sttts-vn-style';
 const CSS = `
@@ -147,6 +148,10 @@ const CSS = `
 .sttts-vn[data-fx] .vn-more:not([hidden]){animation:vn-pop .2s ease-out}
 @keyframes vn-pop{from{opacity:0;transform:translateY(6px) scale(.97)}}
 .sttts-vn[data-hidden] .vn-box{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(16px)}
+.sttts-vn[data-box-raised] .vn-more{bottom:auto;top:calc(100% + 8px);max-height:min(48dvh,320px);overflow-y:auto}
+.sttts-vn[data-dragging] .vn-box{transition:none}
+.vn-drag-mark{display:none}
+@media (pointer:coarse){.vn-box{touch-action:none}.vn-drag-mark{display:block;position:absolute;top:8px;left:50%;transform:translateX(-50%);width:38px;height:4px;border-radius:99px;background:var(--vn-soft);opacity:.65;pointer-events:none}}
 .vn-input{display:none;gap:8px;margin-top:10px}
 .sttts-vn[data-end] .vn-input{display:flex}
 .vn-input textarea{flex:1;min-height:46px;max-height:30vh;resize:none;padding:10px 12px;border-radius:12px;border:1px solid var(--vn-line);background:rgba(255,255,255,.1);color:var(--vn-ink);font:15px/1.6 var(--vn-font);user-select:text;-webkit-user-select:text;outline:none}
@@ -378,7 +383,7 @@ export function openVnStage({doc = document, source, look, voice, face, sprite, 
   root.setAttribute('aria-label', '视觉小说');
   root.tabIndex = -1;
   root.innerHTML = `<div class="vn-stage"><div class="vn-bg"><div class="vn-bg-layer"></div><div class="vn-bg-layer"></div><div class="vn-fit"></div></div><div class="vn-cast"></div><div class="vn-grade"></div><div class="vn-rays"></div><div class="vn-lines"></div><div class="vn-tint"></div><div class="vn-bars"></div><div class="vn-cutin"><i><b></b><span></span></i></div><div class="vn-flash"></div><div class="vn-black"></div></div>
-    <div class="vn-box"><nav class="vn-menu" aria-label="视觉小说菜单"><button data-vn="auto" aria-pressed="false">自动</button><button data-vn="skip" aria-pressed="false">快进</button><button data-vn="more" aria-expanded="false" aria-label="更多">⋯</button><div class="vn-more" hidden><button data-vn="back">上一页</button><button data-vn="encore">重演这句</button><button data-vn="log">记录</button><button data-vn="voice" aria-pressed="false">语音</button><button data-vn="narrate" aria-pressed="false">旁白</button><button data-vn="hide">隐藏</button><button data-vn="full" aria-pressed="false">全屏</button><button data-vn="close" aria-label="退出视觉小说">退出</button></div></nav><div class="vn-name" hidden><span></span></div><div class="vn-face"></div><span class="vn-voice" aria-hidden="true"><i></i><i></i><i></i><i></i></span><p class="vn-text" aria-live="polite"></p><span class="vn-next" aria-hidden="true">▼</span>
+    <div class="vn-box"><span class="vn-drag-mark" aria-hidden="true"></span><nav class="vn-menu" aria-label="视觉小说菜单"><button data-vn="auto" aria-pressed="false">自动</button><button data-vn="skip" aria-pressed="false">快进</button><button data-vn="more" aria-expanded="false" aria-label="更多">⋯</button><div class="vn-more" hidden><button data-vn="back">上一页</button><button data-vn="encore">重演这句</button><button data-vn="log">记录</button><button data-vn="voice" aria-pressed="false">语音</button><button data-vn="narrate" aria-pressed="false">旁白</button><button data-vn="hide">隐藏</button><button data-vn="full" aria-pressed="false">全屏</button><button data-vn="close" aria-label="退出视觉小说">退出</button></div></nav><div class="vn-name" hidden><span></span></div><div class="vn-face"></div><span class="vn-voice" aria-hidden="true"><i></i><i></i><i></i><i></i></span><p class="vn-text" aria-live="polite"></p><span class="vn-next" aria-hidden="true">▼</span>
       <div class="vn-input"><textarea rows="2" placeholder="接下来你要说什么、做什么？空着发送就让故事接着写" aria-label="接下来的剧情"></textarea><button data-vn="send">发送</button></div></div>
     <div class="vn-log" hidden><header><span>记 录</span><button data-vn="log-close">返回</button></header><ol></ol></div>
     <div class="vn-card"><strong></strong></div>
@@ -418,6 +423,23 @@ export function openVnStage({doc = document, source, look, voice, face, sprite, 
     $('[data-vn=narrate]').setAttribute('aria-pressed', String(!!s.narrate));
   }
   applyLook();
+  // Keep a dragged box inside the stage, leaving room above for its menu and the phone's status area.
+  // boxY is a fraction of the available travel, so it survives orientation and font-size changes.
+  let boxY = Number(look().boxY) || 0;
+  function boxBounds() {
+    box.style.bottom = '';
+    const min = parseFloat(win.getComputedStyle(box).bottom) || 8;
+    return vnBoxBounds(root.clientHeight, box.offsetHeight, min);
+  }
+  function placeBox() {
+    if (closed || root.hasAttribute('data-dragging')) return;
+    const {min, max} = boxBounds();
+    box.style.bottom = boxY ? vnBoxBottom(boxY, {min, max}) + 'px' : '';
+    root.toggleAttribute('data-box-raised', boxY > 0.15 && max > min);
+  }
+  placeBox();
+  const boxObserver = win.ResizeObserver ? new win.ResizeObserver(placeBox) : null;
+  boxObserver?.observe(box);
   const full = $('[data-vn=full]');
   full.hidden = !root.requestFullscreen;
 
@@ -854,6 +876,7 @@ export function openVnStage({doc = document, source, look, voice, face, sprite, 
     // Voice: a line plays from its first page on; anything else stops the one before.
     if (!(say && s.part) || again) voice.stop();
     type(say ? quoted(s.text) : s.text);
+    win.requestAnimationFrame(placeBox);
     if (again) return;
     if (say && !s.part && !skip && voicedNow(s)) voice.play(s);
     // 旁白: the story between the lines in the narrator's voice (整篇朗读's).
@@ -1052,9 +1075,12 @@ export function openVnStage({doc = document, source, look, voice, face, sprite, 
     if (e.button && e.button !== 0) return;
     if (e.target.closest('[data-vn], .vn-input, .vn-log, .vn-more')) return;
     if (!more.hidden || !logEl.hidden) return;
-    vnGesture = {x: e.clientX, y: e.clientY, moved: false};
+    if (vnGesture) return;
+    const boxDrag = (e.pointerType === 'touch' || e.pointerType === 'pen') && box.contains(e.target) && !hidden;
+    vnGesture = {id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, boxDrag, dragging: false, bounds: null, bottom: boxDrag ? parseFloat(win.getComputedStyle(box).bottom) : 0};
     vnSuppressClick = false;
     cancelVnHold();
+    if (boxDrag) return; // Long-press fast-forward belongs to the stage, not the movable box.
     vnHoldTimer = win.setTimeout(() => {
       if (!vnGesture || vnGesture.moved || closed || !logEl.hidden || !more.hidden) return;
       vnHoldingSkip = true;
@@ -1064,8 +1090,20 @@ export function openVnStage({doc = document, source, look, voice, face, sprite, 
     }, 500);
   });
   root.addEventListener('pointermove', e => {
-    if (!vnGesture) return;
+    if (!vnGesture || e.pointerId !== vnGesture.id) return;
     const dx = e.clientX - vnGesture.x, dy = e.clientY - vnGesture.y;
+    if (vnGesture.boxDrag && (vnGesture.dragging || Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.2)) {
+      if (!vnGesture.dragging) {
+        vnGesture.bounds = boxBounds();
+        vnGesture.dragging = true; root.setAttribute('data-dragging', '');
+        try { root.setPointerCapture?.(e.pointerId); } catch {}
+      }
+      vnGesture.moved = true; vnSuppressClick = true;
+      const {min, max} = vnGesture.bounds;
+      box.style.bottom = Math.round(Math.max(min, Math.min(max, vnGesture.bottom - dy))) + 'px';
+      e.preventDefault();
+      return;
+    }
     if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
       vnGesture.moved = true;
       if (vnHoldingSkip) cancelVnHold();
@@ -1074,23 +1112,31 @@ export function openVnStage({doc = document, source, look, voice, face, sprite, 
     if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.2) cinema.setSwipe(dx);
   });
   root.addEventListener('pointerup', e => {
+    if (!vnGesture || e.pointerId !== vnGesture.id) return;
     const wasHold = vnHoldingSkip;
     cancelVnHold();
     cinema.setSwipe(0);
-    if (!vnGesture) return;
+    const {dragging, bounds, boxDrag} = vnGesture;
     const dx = e.clientX - vnGesture.x, dy = e.clientY - vnGesture.y;
     vnGesture = null;
+    if (dragging) {
+      root.removeAttribute('data-dragging');
+      boxY = vnBoxFraction(parseFloat(box.style.bottom), bounds);
+      placeBox();
+      if (boxY !== (Number(look().boxY) || 0)) save({boxY});
+      return;
+    }
     if (wasHold) { vnSuppressClick = true; return; }
     if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.2) {
       vnSuppressClick = true;
       if (dx > 0) back(); else advance();
-    } else if (Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.4 && logEl.hidden && more.hidden) {
+    } else if (!boxDrag && Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.4 && logEl.hidden && more.hidden) {
       vnSuppressClick = true;
       if (dy < 0) openLog();
       else setHidden(!hidden);
     }
   });
-  root.addEventListener('pointercancel', () => { cancelVnHold(); cinema.setSwipe(0); vnGesture = null; });
+  root.addEventListener('pointercancel', e => { if (vnGesture && e.pointerId !== vnGesture.id) return; cancelVnHold(); cinema.setSwipe(0); vnGesture = null; vnSuppressClick = false; root.removeAttribute('data-dragging'); placeBox(); });
   root.addEventListener('click', e => {
     const b = e.target.closest('[data-vn]');
     if (b && root.contains(b)) {
@@ -1132,7 +1178,7 @@ export function openVnStage({doc = document, source, look, voice, face, sprite, 
   };
   const onKeyUp = e => { if (e.key === 'Control') stopSkip(); };
   const onFull = () => full.setAttribute('aria-pressed', String(doc.fullscreenElement === root));
-  const onResize = () => { placeActors(); fitCg(); fx.resize(); };
+  const onResize = () => { placeActors(); fitCg(); fx.resize(); placeBox(); };
   doc.addEventListener('keydown', onKey, true);
   doc.addEventListener('keyup', onKeyUp, true);
   doc.addEventListener('fullscreenchange', onFull);
@@ -1146,6 +1192,7 @@ export function openVnStage({doc = document, source, look, voice, face, sprite, 
     voice.stop();
     fx.dispose();
     cinema.dispose();
+    boxObserver?.disconnect();
     win.cancelAnimationFrame(loop);
     for (const m of modelOf.values()) m.actor?.dispose();
     doc.removeEventListener('keydown', onKey, true);
@@ -1180,7 +1227,7 @@ export function openVnStage({doc = document, source, look, voice, face, sprite, 
     /** The reply could not be written (stopped or failed): back to the box. */
     failed() { if (closed || !waiting) return; waiting = false; ended = false; theEnd(); },
     /** The settings changed (in the phone's 视觉小说 app). */
-    refresh() { if (!closed) applyLook(); },
+    refresh() { if (!closed) { applyLook(); boxY = Number(look().boxY) || 0; placeBox(); } },
     /** Where the story is, for tests and the host: {id, kind, text, ended}. */
     state() { return {id: lastId, kind: step?.kind || '', text: textEl.dataset.full || '', ended, waiting, auto, skip}; },
     advance, back,

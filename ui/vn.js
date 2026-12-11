@@ -139,7 +139,7 @@ export function vnApp(ctx) {
           <p class="hint">每张立绘都会带上这些。画风、外貌、表情动作和背景插件会自己加（NovelAI V5 直接画透明背景，别的用纯色背景再去掉）；这里写了 background 就不另加背景。</p>
           <textarea data-field="vn-rule" rows="3" aria-label="立绘要求">${esc(s.rule)}</textarea>
           <div class="actions"><button type="button" class="text-button" data-action="vn-rule-reset">恢复默认</button></div></details></div>`
-      + `<div class="group-title"><span>对话框与外观</span>${help('跟随酒馆：用酒馆主题的颜色。跟随小手机：用小手机现在的皮肤和日间 / 夜间的颜色，换了皮肤再打开一次这个 App 就会跟上。')}</div>
+      + `<div class="group-title"><span>对话框与外观</span>${help('跟随酒馆：用酒馆主题的颜色。跟随小手机：用小手机现在的皮肤和日间 / 夜间的颜色，换了皮肤再打开一次这个 App 就会跟上。手机上可按住对话框上下拖动调整位置，松手会记住；在画面空白处上滑仍可看记录、下滑隐藏对话框。')}</div>
         <div class="group vn-look-card">
           <div class="vn-mini-stage">
             <div class="vn-mini-bar">

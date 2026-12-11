@@ -36,7 +36,7 @@ export const EXPRESSIONS = Object.freeze([
 /** The 表情 a 情绪 names; in a longer note (「强忍着眼泪，却努力笑着」) the one named first. */
 export const expressionOf = visualEmotion;
 
-export const defaultVn = () => ({speed: 2, wait: 1, voice: true, narrate: false, font: 'm', box: 'night', opacity: 0.86, effects: true, rule: SPRITE_RULE, palette: null, skip: [], cast: {}, moves: [], globalActions: []});
+export const defaultVn = () => ({speed: 2, wait: 1, voice: true, narrate: false, font: 'm', box: 'night', opacity: 0.86, boxY: 0, effects: true, rule: SPRITE_RULE, palette: null, skip: [], cast: {}, moves: [], globalActions: []});
 const pick = (value, list, fallback) => list.includes(value) ? value : fallback;
 const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const COLOR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%/+-]+\))$/i;
@@ -113,7 +113,7 @@ function normalizeCast(value,globals) {
 }
 export function normalizeVn(value) {
   const base = defaultVn(), v = value && typeof value === 'object' ? value : {};
-  const opacity = Number(v.opacity), globals=cleanActions(v.globalActions);
+  const opacity = Number(v.opacity), boxY = Number(v.boxY), globals=cleanActions(v.globalActions);
   return {
     speed: pick(Number(v.speed), [0, 1, 2, 3, 4], base.speed),
     wait: pick(Number(v.wait), [0, 1, 2, 3], base.wait),
@@ -122,6 +122,7 @@ export function normalizeVn(value) {
     font: Object.hasOwn(VN_FONTS, v.font) ? v.font : base.font,
     box: Object.hasOwn(VN_BOXES, v.box) ? v.box : base.box,
     opacity: Number.isFinite(opacity) ? Math.min(1, Math.max(0.3, Math.round(opacity * 100) / 100)) : base.opacity,
+    boxY: v.boxY == null || !Number.isFinite(boxY) ? base.boxY : Math.min(1, Math.max(0, Math.round(boxY * 1000) / 1000)),
     effects: v.effects !== false,
     rule: typeof v.rule === 'string' ? (v.rule === OLD_RULE ? SPRITE_RULE : v.rule.slice(0, LIMIT.rule)) : base.rule,
     palette: normalizePalette(v.palette),
